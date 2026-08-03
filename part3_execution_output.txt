@@ -1,0 +1,77 @@
+WARNING: Using incubator modules: jdk.incubator.vector
+Using Spark's default log4j profile: org/apache/spark/log4j2-defaults.properties
+26/08/03 20:12:40 WARN Utils: Your hostname, vm, resolves to a loopback address: 127.0.0.1; using 192.0.2.2 instead (on interface eth0)
+26/08/03 20:12:40 WARN Utils: Set SPARK_LOCAL_IP if you need to bind to another address
+Using Spark's default log4j profile: org/apache/spark/log4j2-defaults.properties
+Setting default log level to "WARN".
+To adjust logging level use sc.setLogLevel(newLevel). For SparkR, use setLogLevel(newLevel).
+/usr/local/lib/python3.12/dist-packages/pyspark/testing/utils.py:127: FutureWarning: PySpark does not yet fully support pandas >= 3.0.0. Some features may not work correctly. It is recommended to use pandas < 3.0.0 for now.
+  require_minimum_pandas_version()
+26/08/03 20:12:43 WARN NativeCodeLoader: Unable to load native-hadoop library for your platform... using builtin-java classes where applicable
+[Stage 0:>                                                          (0 + 1) / 1]                                                                                
+=== 3.1: Average engine temperature per vehicle model ===
+[Stage 2:>                                                          (0 + 1) / 1]                                                                                +---------------+---------------+-------------+
+|vehicle_model  |avg_engine_temp|reading_count|
++---------------+---------------+-------------+
+|Freightliner-X1|97.36          |1006         |
+|Peterbilt-579  |87.57          |6            |
+|Mack-Anthem    |87.08          |6            |
+|Kenworth-T680  |85.0           |6            |
+|Volvo-FH16     |84.12          |6            |
++---------------+---------------+-------------+
+
+
+=== 3.2: Row counts per vehicle_id BEFORE salting (shows the skew) ===
++----------+-----+
+|vehicle_id|count|
++----------+-----+
+|     V0001| 1000|
+|     V0017|    1|
+|     V0027|    1|
+|     V0008|    1|
+|     V0016|    1|
++----------+-----+
+only showing top 5 rows
+
+=== 3.2: Average engine temp per vehicle_id AFTER salted aggregation ===
++----------+---------------+--------------+
+|vehicle_id|avg_engine_temp|total_readings|
++----------+---------------+--------------+
+|     V0001|          97.45|          1000|
+|     V0027|           80.3|             1|
+|     V0017|           93.1|             1|
+|     V0016|           84.2|             1|
+|     V0008|           90.8|             1|
++----------+---------------+--------------+
+only showing top 5 rows
+
+=== 3.2: Data repartitioned into 24 partitions via hash partitioning on the salted key ===
+
+=== 3.3: Logical lineage plan for flagged_df (this IS the fault-tolerance mechanism) ===
+== Physical Plan ==
+*(1) Project [vehicle_id#17, vehicle_model#18, engine_temp#20, speed#21, battery_efficiency#24, (engine_temp#20 > 100.0) AS is_overheating#26]
++- *(1) Filter isnotnull(engine_temp#20)
+   +- FileScan csv [vehicle_id#17,vehicle_model#18,engine_temp#20,speed#21,battery_efficiency#24] Batched: false, DataFilters: [isnotnull(engine_temp#20)], Format: CSV, Location: InMemoryFileIndex(1 paths)[file:/home/claude/assignment1_bigdata/data/sample_telemetry.csv], PartitionFilters: [], PushedFilters: [IsNotNull(engine_temp)], ReadSchema: struct<vehicle_id:string,vehicle_model:string,engine_temp:double,speed:double,battery_efficiency:...
+
+
+
+=== 3.4: Simulating 150 iterative transformations with checkpointing every 10 steps ===
+  checkpointed at iteration 10 -- lineage truncated
+  checkpointed at iteration 20 -- lineage truncated
+  checkpointed at iteration 30 -- lineage truncated
+  checkpointed at iteration 40 -- lineage truncated
+  checkpointed at iteration 50 -- lineage truncated
+  checkpointed at iteration 60 -- lineage truncated
+  checkpointed at iteration 70 -- lineage truncated
+  checkpointed at iteration 80 -- lineage truncated
+  checkpointed at iteration 90 -- lineage truncated
+  checkpointed at iteration 100 -- lineage truncated
+  checkpointed at iteration 110 -- lineage truncated
+  checkpointed at iteration 120 -- lineage truncated
+  checkpointed at iteration 130 -- lineage truncated
+  checkpointed at iteration 140 -- lineage truncated
+  checkpointed at iteration 150 -- lineage truncated
+
+=== 3.4: Final row count after 150 iterations with periodic checkpointing ===
+1030
+If we had NOT checkpointed, the logical plan above would carry all 150 chained withColumn() calls, risking a StackOverflowError during plan analysis/optimization and forcing a full 150-step recomputation from the original read() on any failure. With checkpointing every 10 steps, at most 10 steps ever need to be recomputed, and the plan depth stays bounded.
